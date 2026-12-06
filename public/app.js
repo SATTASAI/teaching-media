@@ -176,6 +176,7 @@
   function closeModal(el) { el.closest(".modal").classList.remove("open"); }
 
   async function showApp() {
+    try { sessionStorage.removeItem("ssoTried"); } catch { /* */ }
     $("loginView").hidden = true; $("appView").hidden = false;
     $("who").textContent = state.user.full_name || state.user.email;
     state.category = "all";
@@ -213,7 +214,7 @@
     $("uploadLinkBtn").onclick = () => { $("uploadModal").classList.remove("open"); openModal("linkModal"); };
     $("drawerBtn").onclick = () => { const expanded = $("appView").classList.toggle("drawer"); $("drawerBtn").setAttribute("aria-expanded", expanded); };
     $("appView").addEventListener("click", (e) => { if (e.target === $("appView")) $("appView").classList.remove("drawer"); });
-    $("logoutBtn").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); };
+    $("logoutBtn").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); try { sessionStorage.setItem("ssoTried", "1"); } catch { /* */ } location.reload(); };
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeModal(b)));
     document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); }));
 
@@ -250,5 +251,16 @@
 
   setIcons(); bind();
   window.addEventListener("hashchange", () => { const route = currentRoute(); navigate(route.section, route.id); });
-  api("/api/me").then((d) => { state.user = d.user; d.user ? showApp() : showLogin(); }).catch(showLogin);
+  // ล็อกอินครั้งเดียว: ครั้งแรกในแท็บนี้ถ้ายังไม่มี session ให้ไปเช็กที่ system ก่อน (ล็อกอิน system อยู่ = เข้าได้ทันที)
+  function ssoOrLogin() {
+    try {
+      if (!sessionStorage.getItem("ssoTried")) {
+        sessionStorage.setItem("ssoTried", "1");
+        location.replace("https://system.banpadengschool.ac.th/api/teachingmedia-sso" + (location.hash.startsWith("#/plans") ? "?to=plans" : ""));
+        return;
+      }
+    } catch { /* */ }
+    showLogin();
+  }
+  api("/api/me").then((d) => { state.user = d.user; d.user ? showApp() : ssoOrLogin(); }).catch((e) => e?.status === 401 ? ssoOrLogin() : showLogin());
 })();
