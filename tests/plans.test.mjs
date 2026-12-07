@@ -62,6 +62,7 @@ function fakeDrive() {
 test('แผนการจัดการเรียนรู้: อัพโหลดเข้าโฟลเดอร์ ปี/ภาค/วิชา/หน่วย ในโฟลเดอร์ครู และจัดการได้เฉพาะเจ้าของ', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, status TEXT, session_version INTEGER, deleted_at TEXT);
+    CREATE TABLE auth_sessions (id TEXT PRIMARY KEY, user_id INTEGER, revoked_at TEXT); INSERT INTO auth_sessions VALUES ('portal-1',1,NULL),('portal-2',2,NULL);
     INSERT INTO users VALUES (1,'a@x.test','ครูเอ','teacher','active',1,NULL),(2,'b@x.test','ครูบี','teacher','active',1,NULL);
     CREATE TABLE academic_years (id INTEGER PRIMARY KEY, year_be INTEGER);
     CREATE TABLE academic_terms (id INTEGER PRIMARY KEY, academic_year_id INTEGER, term_number INTEGER, name TEXT, status TEXT);
@@ -76,7 +77,7 @@ test('แผนการจัดการเรียนรู้: อัพโ
   try {
     const env = { DB: d1(db), JWT_SECRET: 'local-test-only-secret-for-plans', GOOGLE_DRIVE_CLIENT_ID: 'c', GOOGLE_DRIVE_CLIENT_SECRET: 's', GOOGLE_DRIVE_REFRESH_TOKEN: 'r' };
     await ensureSchema(env);
-    const tokens = await Promise.all([1, 2].map(sub => signJWT({ sub, sv: 1, app: 'tmedia' }, env.JWT_SECRET)));
+    const tokens = await Promise.all([1, 2].map(sub => signJWT({ sub, sv: 1, app: 'tmedia', psid: `portal-${sub}` }, env.JWT_SECRET)));
     const call = async (path, method = 'GET', body, who = 1) => {
       const r = await worker.fetch(new Request(`https://tm.example.test${path}`, { method, headers: { Cookie: `${AUTH_COOKIE_NAME}=${tokens[who - 1]}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, { waitUntil() {} });
       return { status: r.status, ...(await r.json()) };

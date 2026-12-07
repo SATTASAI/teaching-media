@@ -214,7 +214,8 @@
     $("uploadLinkBtn").onclick = () => { $("uploadModal").classList.remove("open"); openModal("linkModal"); };
     $("drawerBtn").onclick = () => { const expanded = $("appView").classList.toggle("drawer"); $("drawerBtn").setAttribute("aria-expanded", expanded); };
     $("appView").addEventListener("click", (e) => { if (e.target === $("appView")) $("appView").classList.remove("drawer"); });
-    $("logoutBtn").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); try { sessionStorage.setItem("ssoTried", "1"); } catch { /* */ } location.reload(); };
+    // session เดียวกับ portal: ออกจากระบบที่นี่ = ออกจาก portal และทุกระบบ
+    $("logoutBtn").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); location.href = "https://system.banpadengschool.ac.th/logout.html"; };
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeModal(b)));
     document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); }));
 
@@ -239,19 +240,12 @@
       btn.disabled = false;
     });
 
-    $("loginForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      $("loginError").textContent = "";
-      try {
-        await api("/api/login", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
-        state.user = (await api("/api/me")).user; showApp();
-      } catch (err) { $("loginError").textContent = err.message; }
-    });
+    $("ssoLogin").addEventListener("click", () => { try { sessionStorage.removeItem("ssoTried"); } catch { /* */ } });
   }
 
   setIcons(); bind();
   window.addEventListener("hashchange", () => { const route = currentRoute(); navigate(route.section, route.id); });
-  // ล็อกอินครั้งเดียว: ครั้งแรกในแท็บนี้ถ้ายังไม่มี session ให้ไปเช็กที่ system ก่อน (ล็อกอิน system อยู่ = เข้าได้ทันที)
+  // ไม่มีหน้าล็อกอินของระบบนี้แล้ว: ครั้งแรกในแท็บนี้ไปขอ session จาก portal ทันที · ลองแล้วไม่สำเร็จ = แสดงปุ่มให้กดเอง (กันวนซ้ำ)
   function ssoOrLogin() {
     try {
       if (!sessionStorage.getItem("ssoTried")) {

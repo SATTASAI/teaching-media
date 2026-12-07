@@ -8,17 +8,13 @@
 </head>
 <body>
 <div id="loginView" class="login-wrap" hidden>
-  <form class="login-card" id="loginForm">
+  <div class="login-card" id="loginForm">
     <div class="brand-logo" id="loginLogo"></div>
     <h1>สื่อการสอนของฉัน</h1>
-    <p class="muted" style="margin:0 0 16px">เข้าสู่ระบบด้วยบัญชีเดียวกับระบบ system ของโรงเรียน</p>
-    <label class="field"><span>อีเมล</span><input class="input" name="email" type="email" autocomplete="username" required></label>
-    <label class="field"><span>รหัสผ่าน</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
+    <p class="muted" style="margin:0 0 16px">เข้าสู่ระบบที่ portal โรงเรียน (system.banpadengschool.ac.th) ครั้งเดียว ใช้ได้ทุกระบบ</p>
     <p class="err" id="loginError"></p>
-    <button class="btn btn-primary" style="width:100%">เข้าสู่ระบบ</button>
-    <a class="btn" href="https://system.banpadengschool.ac.th/api/teachingmedia-sso" style="display:block;width:100%;margin-top:10px;text-align:center;text-decoration:none">เข้าผ่านระบบบริหารโรงเรียน (system)</a>
-    <p class="muted" style="font-size:12.5px;margin:14px 0 0">หรือกดปุ่ม “อัพโหลดสื่อการสอน” ในหน้าบัญชีของฉันที่ <a href="https://system.banpadengschool.ac.th/account.html">system.banpadengschool.ac.th</a></p>
-  </form>
+    <a class="btn btn-primary" id="ssoLogin" href="https://system.banpadengschool.ac.th/api/teachingmedia-sso" style="display:block;width:100%;text-align:center;text-decoration:none">เข้าสู่ระบบผ่าน portal</a>
+  </div>
 </div>
 
 <div id="appView" class="shell" hidden>

@@ -34,10 +34,11 @@ test('แฟ้มส่วนตัว: migration, CRUD, ย้ายสื่�
     created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')), deleted_at TEXT);
     INSERT INTO tm_media (owner_id, kind, title, category, category_auto, drive_file_id) VALUES (1,'file','Old lesson','image','image','retained-drive-id');
     CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, status TEXT, session_version INTEGER, deleted_at TEXT);
+    CREATE TABLE auth_sessions (id TEXT PRIMARY KEY, user_id INTEGER, revoked_at TEXT); INSERT INTO auth_sessions VALUES ('portal-1',1,NULL),('portal-2',2,NULL);
     INSERT INTO users VALUES (1,'one@example.test','Teacher one','teacher','active',1,NULL),(2,'two@example.test','Teacher two','teacher','active',1,NULL);`);
   const env = { DB: d1(db), JWT_SECRET: 'local-test-only-secret-for-teaching-media-folder-api' };
   await ensureSchema(env);
-  const tokens = await Promise.all([1,2].map(sub => signJWT({sub, sv:1, app:'tmedia'}, env.JWT_SECRET)));
+  const tokens = await Promise.all([1,2].map(sub => signJWT({sub, sv:1, app:'tmedia', psid:`portal-${sub}`}, env.JWT_SECRET)));
   async function request(path, method = 'GET', body, owner = 1) {
     const response = await worker.fetch(new Request(`https://media.example.test${path}`, {
       method, headers: { Cookie: `${AUTH_COOKIE_NAME}=${tokens[owner-1]}`, 'Content-Type':'application/json' },

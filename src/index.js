@@ -1,8 +1,9 @@
 // ระบบสื่อการสอน (teachingmedia.banpadengschool.ac.th)
-// - ครูเข้าจากปุ่ม "อัพโหลดสื่อการสอน" ในหน้าบัญชีของ system (SSO) หรือล็อกอินด้วยบัญชี system
+// - ครูเข้าผ่าน portal (system.banpadengschool.ac.th) เท่านั้น: SSO ผูก session portal · ไม่มีหน้าล็อกอินของตัวเอง
 // - สื่อของครูแต่ละคน เห็น/จัดการได้เฉพาะเจ้าของบัญชี
 // - ไฟล์เก็บใน Google Drive: Teaching Media / <ชื่อครู> / ...  (เบราว์เซอร์อัพโหลดตรงเข้า Drive ไม่จำกัดขนาด)
 import {schoolPasskeys} from './lib/school-passkeys.js';
+import { portalSessionActive, takeParentSid } from "./lib/portal-session.js";
 import { verifyPassword, signJWT, verifyJWT, buildSessionCookie, buildClearCookie, AUTH_COOKIE_NAME } from "./crypto.js";
 import * as drive from "./drive.js";
 import { CATEGORIES, CATEGORY_KEYS, categorizeFile, analyzeLink, extOf } from "./categorize.js";
@@ -115,34 +116,17 @@ async function currentUser(request, env) {
   const user = await env.DB.prepare("SELECT id, email, full_name, role, status, session_version, deleted_at FROM users WHERE id = ?")
     .bind(payload.sub).first().catch(() => null);
   if (!canUse(user)) return null;
+  // session เดียวกับ portal: ออกจากระบบที่ portal = ออกที่นี่ด้วย (token ที่ไม่ได้มาจาก portal ใช้ไม่ได้)
+  if (!await portalSessionActive(env.DB, payload.psid, user.id)) return null;
   if (user.session_version != null && Number(payload.sv || 1) !== Number(user.session_version)) return null;
   if (await isViewerAccount(env, user.id)) return null;
-  return { _iat: Number(payload.iat || 0), _sv: user.session_version ?? 1, id: user.id, email: user.email, full_name: user.full_name, role: user.role };
+  return { _iat: Number(payload.iat || 0), _sv: user.session_version ?? 1, _psid: payload.psid, id: user.id, email: user.email, full_name: user.full_name, role: user.role };
 }
 
-const sessionToken = async (env, user) => signJWT({ sub: user.id, sv: user.session_version ?? user._sv ?? 1, app: "tmedia" }, await jwtSecret(env));
+const sessionToken = async (env, user, psid = user._psid) => signJWT({ sub: user.id, sv: user.session_version ?? user._sv ?? 1, app: "tmedia", psid }, await jwtSecret(env));
 
-const handleSchoolPasskeys=schoolPasskeys({currentUser,verifyPassword,roles:ROLES,issue:async(request,env,u)=>json({ok:true},200,{'Set-Cookie':buildSessionCookie(await sessionToken(env,u)),'Cache-Control':'no-store'})});
-
-async function login(request, env) {
-  const body = await request.json().catch(() => ({}));
-  const email = String(body.email || "").trim().toLowerCase();
-  const password = String(body.password || "");
-  if (!email || !password) return fail("กรุณากรอกอีเมลและรหัสผ่าน");
-  const ip = request.headers.get("CF-Connecting-IP") || "";
-  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM tm_login_failures WHERE email = ? AND at > datetime('now','-15 minutes')").bind(email).first();
-  if (n >= 8) return fail("ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอ 15 นาที", 429);
-  const user = await env.DB.prepare("SELECT id, email, full_name, role, status, password_hash, password_salt, session_version, deleted_at FROM users WHERE lower(email) = ?")
-    .bind(email).first();
-  const ok = user && await verifyPassword(password, user.password_salt, user.password_hash);
-  if (!ok) {
-    await env.DB.prepare("INSERT INTO tm_login_failures (email, ip) VALUES (?, ?)").bind(email, ip).run();
-    return fail("อีเมลหรือรหัสผ่านไม่ถูกต้อง", 401);
-  }
-  if (!canUse(user) || await isViewerAccount(env, user.id)) return fail("บัญชีนี้ยังไม่มีสิทธิ์ใช้งาน (ต้องได้รับการกำหนดบทบาทในระบบ system ก่อน)", 403);
-  await env.DB.prepare("DELETE FROM tm_login_failures WHERE email = ?").bind(email).run();
-  return json({ ok: true }, 200, { "Set-Cookie": buildSessionCookie(await sessionToken(env, user)) });
-}
+// ล็อกอินที่ portal เท่านั้น: passkey ของระบบนี้ใช้จัดการกุญแจได้ แต่ไม่ออก session (Face ID ใช้ที่ portal)
+const handleSchoolPasskeys=schoolPasskeys({currentUser,verifyPassword,roles:ROLES,issue:async()=>fail('เข้าสู่ระบบผ่าน portal ที่ system.banpadengschool.ac.th เท่านั้น',410)});
 
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -156,13 +140,17 @@ async function ssoLogin(url, env) {
   const home = new Response(null, { status: 302, headers: { Location: dest, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   const code = String(url.searchParams.get("code") || "");
   if (!/^[0-9a-f]{64}$/.test(code)) return home;
+  const codeHash = await sha256Hex(code);
   const row = await env.DB.prepare("DELETE FROM tm_sso_codes WHERE code_hash = ? AND expires_at >= ? RETURNING user_id, session_version")
-    .bind(await sha256Hex(code), Math.floor(Date.now() / 1000)).first();
+    .bind(codeHash, Math.floor(Date.now() / 1000)).first();
   if (!row) return home;
+  // session เดียวกับ portal: รหัสต้องผูกกับ session portal
+  const psid = await takeParentSid(env.DB, codeHash);
+  if (!psid) return home;
   const user = await env.DB.prepare("SELECT id, role, status, session_version, deleted_at FROM users WHERE id = ?").bind(row.user_id).first();
   if (!canUse(user) || await isViewerAccount(env, user.id)) return home;
   if (user.session_version != null && Number(row.session_version) !== Number(user.session_version)) return home;
-  home.headers.append("Set-Cookie", buildSessionCookie(await sessionToken(env, user)));
+  home.headers.append("Set-Cookie", buildSessionCookie(await sessionToken(env, user, psid)));
   return home;
 }
 
@@ -557,7 +545,8 @@ async function handle(request, env, ctx) {
   if (method !== "GET" && !sameOrigin(request)) return fail("คำขอไม่ถูกต้อง", 403);
   await ensureSchema(env);
   if(path.startsWith("/api/passkeys"))return handleSchoolPasskeys(request,env);
-  if (path === "/api/login" && method === "POST") return login(request, env);
+  // ล็อกอินที่ portal เท่านั้น (system.banpadengschool.ac.th) — ระบบนี้ไม่มีหน้าล็อกอินของตัวเองแล้ว
+  if (path === "/api/login" && method === "POST") return fail("เข้าสู่ระบบผ่าน portal ที่ system.banpadengschool.ac.th เท่านั้น", 410);
   if (path === "/api/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": buildClearCookie() });
 
   const user = await currentUser(request, env);
