@@ -181,6 +181,15 @@
     $("who").textContent = state.user.full_name || state.user.email;
     state.category = "all";
     await load();
+    openFromLink();
+  }
+  // ปุ่มลัดบน portal (?open=upload | ?open=plan) → เปิดฟอร์มอัพโหลดทันที แล้วลบพารามิเตอร์ออกจาก URL
+  function openFromLink() {
+    const open = new URLSearchParams(location.search).get("open");
+    if (!open) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (open === "upload") openModal("uploadModal");
+    else if (open === "plan") window.TMPlans?.openUpload();
   }
   function showLogin() { $("appView").hidden = true; $("loginView").hidden = false; }
 
