@@ -133,10 +133,14 @@ async function sha256Hex(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+export const SSO_DEST = { plans: "/#/plans", upload: "/?open=upload", planupload: "/?open=plan#/plans" };
+
 // เข้าจากปุ่มในหน้าบัญชีของ system: แลกรหัสใช้ครั้งเดียว (system สร้างใน tm_sso_codes) เป็น session
 async function ssoLogin(url, env) {
-  // to=plans → เปิดหน้าแผนการจัดการเรียนรู้ (ปุ่ม "อัพโหลดแผนการสอน" ในบัญชีของ system) · รับเฉพาะค่าที่กำหนด
-  const dest = url.searchParams.get("to") === "plans" ? "/#/plans" : "/";
+  // to=plans → เปิดหน้าแผนการจัดการเรียนรู้ (ปุ่ม "อัพโหลดแผนการสอน" ในบัญชีของ system)
+  // to=upload / to=planupload → ปุ่มลัดบน portal: เปิดฟอร์มอัพโหลดสื่อ / แผนฯ ทันที · รับเฉพาะค่าที่กำหนด
+  const to = url.searchParams.get("to");
+  const dest = to && Object.hasOwn(SSO_DEST, to) ? SSO_DEST[to] : "/";
   const home = new Response(null, { status: 302, headers: { Location: dest, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   const code = String(url.searchParams.get("code") || "");
   if (!/^[0-9a-f]{64}$/.test(code)) return home;
